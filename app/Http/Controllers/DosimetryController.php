@@ -41,7 +41,10 @@ class DosimetryController extends Controller
         $pm25 = (float) $request->input('pm2_5', 58.4);
         $o3 = (float) $request->input('o3', 48.0);
         $pm10 = (float) $request->input('pm10', round($pm25 * 1.42, 1));
-        $zone = (int) $request->input('zone', 3);
+        $zone = (int) $request->input(
+            'zone',
+            $this->dosimetry->defaultZoneForActivity($user?->default_activity ?? 'running')
+        );
         $duration = (int) $request->input('duration', $user?->default_duration ?? 60);
 
         if ($selectedRoute && ! $request->filled('pm2_5')) {

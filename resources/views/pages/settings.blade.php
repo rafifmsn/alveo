@@ -59,7 +59,8 @@
             </div>
 
             <!-- Sensitivity Profile Radio Cards -->
-            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5 tabular-nums">
+            <div x-data="{ selectedProfile: '{{ old('sensitivity_profile', $user->sensitivity_profile) }}' }"
+                 class="grid grid-cols-1 sm:grid-cols-3 gap-3.5 tabular-nums">
                 @php
                     $profiles = [
                         'sensitive' => ['label' => 'Sensitive / Asthmatic', 'limit' => '≤ 25.0 µg/m³', 'desc' => 'Strict airway protection for reactive bronchioles.'],
@@ -68,13 +69,17 @@
                     ];
                 @endphp
                 @foreach ($profiles as $pKey => $pMeta)
-                    <label class="cursor-pointer border rounded-xl p-4 transition block {{ $user->sensitivity_profile === $pKey
-                        ? 'bg-forest-50/70 dark:bg-forest-950/60 border-forest-700 dark:border-forest-600'
-                        : 'bg-slate-50/60 dark:bg-slate-800/50 border-slate-200 dark:border-slate-700' }}">
+                    <label :class="selectedProfile === '{{ $pKey }}'
+                               ? 'bg-forest-50/70 dark:bg-forest-950/60 border-forest-700 dark:border-forest-600'
+                               : 'bg-slate-50/60 dark:bg-slate-800/50 border-slate-200 dark:border-slate-700'"
+                           class="cursor-pointer border rounded-xl p-4 transition block {{ $user->sensitivity_profile === $pKey
+                               ? 'bg-forest-50/70 dark:bg-forest-950/60 border-forest-700 dark:border-forest-600'
+                               : 'bg-slate-50/60 dark:bg-slate-800/50 border-slate-200 dark:border-slate-700' }}">
                         <div class="flex items-center justify-between mb-1.5">
                             <input type="radio"
                                    name="sensitivity_profile"
                                    value="{{ $pKey }}"
+                                   x-model="selectedProfile"
                                    @checked($user->sensitivity_profile === $pKey)
                                    class="radio radio-xs radio-primary" />
                             <span class="text-xs font-extrabold text-forest-800 dark:text-forest-300">{{ $pMeta['limit'] }}</span>

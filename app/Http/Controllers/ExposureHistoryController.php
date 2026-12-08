@@ -50,6 +50,10 @@ class ExposureHistoryController extends Controller
         // WHO 24h mean reference is 15 ug/m3; compute weekly reference ceiling for active hours
         $whoCeilingUg = round(max(120.0, $weeklyAirVolumeM3 * 15.0 * 0.75), 1);
 
+        $defaultActivity = $user?->default_activity ?? 'running';
+        $defaultDuration = $user?->default_duration ?? 60;
+        $defaultZone = $this->dosimetry->defaultZoneForActivity($defaultActivity);
+
         return view('pages.history', [
             'logs' => $logs,
             'corridors' => $corridors,
@@ -63,6 +67,9 @@ class ExposureHistoryController extends Controller
                 'ceiling_pct' => min(100, (int) round(($weeklyDoseUg / max(1.0, $whoCeilingUg)) * 100)),
             ],
             'zonesConfig' => DosimetryCalculator::ZONES,
+            'defaultActivity' => $defaultActivity,
+            'defaultDuration' => $defaultDuration,
+            'defaultZone' => $defaultZone,
         ]);
     }
 
@@ -98,10 +105,17 @@ class ExposureHistoryController extends Controller
             : null;
         $o3 = 46.0;
 
+        $trainedAt = Carbon::parse($validated['trained_date'].' '.$validated['trained_time'], 'Asia/Jakarta');
+
         if ($pm25 === null && $route) {
             $forecast = $this->weather->getForecast((float) $route->latitude, (float) $route->longitude, $route->name);
-            $pm25 = (float) $forecast['current']['pm2_5'];
-            $o3 = (float) $forecast['current']['o3'];
+            $matchedDay = collect($forecast['days'] ?? [])->firstWhere('date', $trainedAt->toDateString());
+            $matchedHour = $matchedDay
+                ? collect($matchedDay['hours'] ?? [])->firstWhere('hour', $trainedAt->hour)
+                : null;
+
+            $pm25 = (float) ($matchedHour['pm2_5'] ?? $forecast['current']['pm2_5']);
+            $o3 = (float) ($matchedHour['o3'] ?? $forecast['current']['o3']);
         }
 
         $pm25 = $pm25 ?? 26.5;
@@ -112,8 +126,6 @@ class ExposureHistoryController extends Controller
             (int) $validated['exertion_zone'],
             $o3
         );
-
-        $trainedAt = Carbon::parse($validated['trained_date'].' '.$validated['trained_time'], 'Asia/Jakarta');
 
         WorkoutLog::create([
             'user_id' => $request->user()->id,

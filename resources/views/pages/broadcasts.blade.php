@@ -52,19 +52,18 @@
                 <div>
                     <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Sport</label>
                     <select name="activity_type" class="select select-bordered w-full bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-sm rounded-xl h-10 min-h-0">
-                        <option value="running">Run</option>
-                        <option value="cycling">Bike</option>
-                        <option value="walking">Walk</option>
+                        <option value="running" @selected($defaultActivity === 'running')>Run</option>
+                        <option value="cycling" @selected($defaultActivity === 'cycling')>Bike</option>
+                        <option value="walking" @selected($defaultActivity === 'walking')>Walk</option>
                     </select>
                 </div>
 
                 <div>
                     <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Duration</label>
                     <select name="duration_minutes" class="select select-bordered w-full bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-sm rounded-xl h-10 min-h-0 tabular-nums">
-                        <option value="30">30m</option>
-                        <option value="60" selected>60m</option>
-                        <option value="90">90m</option>
-                        <option value="120">120m</option>
+                        @foreach ([30, 60, 90, 120] as $dOpt)
+                            <option value="{{ $dOpt }}" @selected($defaultDuration === $dOpt)>{{ $dOpt }}m</option>
+                        @endforeach
                     </select>
                 </div>
 
