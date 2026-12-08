@@ -72,6 +72,7 @@ class WindowFinderController extends Controller
         }
 
         $threshold = $user ? $user->pm25Threshold() : 35.0;
+        $unitSystem = $user?->unit_system ?? 'metric';
 
         $evaluation = $this->engine->evaluate(
             $lat,
@@ -79,14 +80,15 @@ class WindowFinderController extends Controller
             $activity,
             $duration,
             $threshold,
-            (string) $locationLabel
+            (string) $locationLabel,
+            $unitSystem
         );
 
         return view('pages.finder', [
             'evaluation' => $evaluation,
             'corridors' => $corridors,
             'selectedRoute' => $selectedRoute,
-            'unitSystem' => $user?->unit_system ?? 'metric',
+            'unitSystem' => $unitSystem,
         ]);
     }
 

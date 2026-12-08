@@ -47,6 +47,8 @@ class ClubBroadcastController extends Controller
             'broadcasts' => $broadcasts,
             'corridors' => $corridors,
             'followedIds' => $followedIds,
+            'defaultActivity' => $user?->default_activity ?? 'running',
+            'defaultDuration' => $user?->default_duration ?? 60,
         ]);
     }
 
@@ -94,7 +96,7 @@ class ClubBroadcastController extends Controller
             'improvement_pct' => $eval['recommendation']['improvement_pct'],
             'wind_summary' => $eval['current_conditions']['wind_speed_kmh'].' km/h '.$eval['current_conditions']['wind_dir'].' Coastal Flush',
             'captain_note' => $validated['captain_note'],
-            'followers_count' => 1,
+            'followers_count' => 0,
         ]);
 
         return redirect()->route('broadcasts.index')

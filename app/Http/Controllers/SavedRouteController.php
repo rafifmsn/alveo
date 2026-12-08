@@ -18,6 +18,7 @@ class SavedRouteController extends Controller
     {
         $user = $request->user();
         $threshold = $user ? $user->pm25Threshold() : 35.0;
+        $unitSystem = $user?->unit_system ?? 'metric';
 
         $routes = SavedRoute::query()
             ->where(function ($q) use ($user) {
@@ -30,14 +31,15 @@ class SavedRouteController extends Controller
             ->orderBy('name')
             ->get();
 
-        $enrichedRoutes = $routes->map(function (SavedRoute $route) use ($threshold, $user) {
+        $enrichedRoutes = $routes->map(function (SavedRoute $route) use ($threshold, $user, $unitSystem) {
             $eval = $this->engine->evaluate(
                 (float) $route->latitude,
                 (float) $route->longitude,
                 $route->preferred_activity,
                 $user?->default_duration ?? 60,
                 $threshold,
-                $route->name
+                $route->name,
+                $unitSystem
             );
 
             return [
@@ -48,7 +50,8 @@ class SavedRouteController extends Controller
 
         return view('pages.routes', [
             'enrichedRoutes' => $enrichedRoutes,
-            'unitSystem' => $user?->unit_system ?? 'metric',
+            'unitSystem' => $unitSystem,
+            'defaultActivity' => $user?->default_activity ?? 'running',
         ]);
     }
 

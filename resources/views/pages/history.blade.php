@@ -95,9 +95,9 @@
             <div>
                 <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Activity</label>
                 <select name="activity_type" class="select select-bordered w-full bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-sm rounded-xl h-10 min-h-0">
-                    <option value="running">Running</option>
-                    <option value="cycling">Cycling</option>
-                    <option value="walking">Walking</option>
+                    <option value="running" @selected($defaultActivity === 'running')>Running</option>
+                    <option value="cycling" @selected($defaultActivity === 'cycling')>Cycling</option>
+                    <option value="walking" @selected($defaultActivity === 'walking')>Walking</option>
                 </select>
             </div>
 
@@ -106,7 +106,7 @@
                 <select name="exertion_zone" class="select select-bordered w-full bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-sm rounded-xl h-10 min-h-0">
                     @foreach ($zonesConfig as $zNum => $zData)
                         @if ($zNum > 0)
-                            <option value="{{ $zNum }}" @selected($zNum === 3)>{{ $zData['short'] }} ({{ $zData['ventilation_lpm'] }} L/m)</option>
+                            <option value="{{ $zNum }}" @selected($zNum === $defaultZone)>{{ $zData['short'] }} ({{ $zData['ventilation_lpm'] }} L/m)</option>
                         @endif
                     @endforeach
                 </select>
@@ -114,7 +114,7 @@
 
             <div>
                 <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Duration (Minutes)</label>
-                <input type="number" name="duration_minutes" required value="60" min="10" max="360"
+                <input type="number" name="duration_minutes" required value="{{ $defaultDuration }}" min="10" max="360"
                        class="input input-bordered w-full bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-sm rounded-xl h-10 tabular-nums" />
             </div>
 

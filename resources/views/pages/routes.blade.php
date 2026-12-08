@@ -190,9 +190,9 @@
                     <div>
                         <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Primary Sport</label>
                         <select name="preferred_activity" class="select select-bordered w-full bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-sm rounded-xl h-10 min-h-0">
-                            <option value="running">Running</option>
-                            <option value="cycling">Cycling</option>
-                            <option value="walking">Walking</option>
+                            <option value="running" @selected($defaultActivity === 'running')>Running</option>
+                            <option value="cycling" @selected($defaultActivity === 'cycling')>Cycling</option>
+                            <option value="walking" @selected($defaultActivity === 'walking')>Walking</option>
                         </select>
                     </div>
                 </div>
@@ -223,6 +223,10 @@
                 $cur = $eval['current_conditions'];
                 $rec = $eval['recommendation'];
                 $isGo = $eval['status'] === 'GO';
+                $windVal = $unitSystem === 'imperial' ? $cur['wind_speed_mph'] : $cur['wind_speed_kmh'];
+                $windUnit = $unitSystem === 'imperial' ? 'mph' : 'km/h';
+                $distVal = $unitSystem === 'imperial' ? round($route->distance_km * 0.621371, 1) : $route->distance_km;
+                $distUnit = $unitSystem === 'imperial' ? 'mi' : 'km';
             @endphp
             <div class="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-6 shadow-2xs flex flex-col justify-between space-y-5">
                 <div class="space-y-4">
@@ -230,7 +234,7 @@
                         <div>
                             <div class="flex items-center gap-2">
                                 <span class="px-2.5 py-0.5 rounded-md text-[11px] font-semibold uppercase tracking-wider bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
-                                    {{ ucfirst($route->preferred_activity) }} • {{ $route->distance_km }} km
+                                    {{ ucfirst($route->preferred_activity) }} • {{ $distVal }} {{ $distUnit }}
                                 </span>
                                 @if ($route->is_preset)
                                     <span class="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-forest-50 dark:bg-forest-950 text-forest-800 dark:text-forest-300">
@@ -283,7 +287,7 @@
                     </div>
 
                     <div class="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 tabular-nums">
-                        <span>Wind: <strong class="text-slate-700 dark:text-slate-200">{{ $cur['wind_speed_kmh'] }} km/h {{ $cur['wind_dir'] }}</strong></span>
+                        <span>Wind: <strong class="text-slate-700 dark:text-slate-200">{{ $windVal }} {{ $windUnit }} {{ $cur['wind_dir'] }}</strong></span>
                         <span>Coords: {{ number_format($route->latitude, 3) }}, {{ number_format($route->longitude, 3) }}</span>
                     </div>
                 </div>
@@ -297,7 +301,7 @@
                     </a>
 
                     <a href="{{ route('dosimetry.index', ['route_id' => $route->id]) }}"
-                       class="btn btn-outline border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 rounded-xl font-semibold text-xs h-10 min-h-0 px-3.5 whitespace-nowrap">
+                       class="btn bg-transparent border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 hover:border-slate-300 dark:hover:border-slate-600 text-slate-700 dark:text-slate-200 hover:text-slate-900 dark:hover:text-white rounded-xl font-semibold text-xs h-10 min-h-0 px-3.5 whitespace-nowrap">
                         Dosimetry
                     </a>
                 </div>

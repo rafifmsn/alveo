@@ -2,8 +2,13 @@
 
 namespace Tests\Feature;
 
+use App\Models\ClubBroadcast;
 use App\Models\SavedRoute;
 use App\Models\User;
+use App\Models\WorkoutLog;
+use App\Services\ExposureEngine;
+use App\Services\WeatherService;
+use Carbon\Carbon;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -369,5 +374,129 @@ class AlveoApplicationTest extends TestCase
         $this->assertSame(3, SavedRoute::where('is_preset', true)->count());
         $this->assertDatabaseCount('club_broadcasts', 1);
         $this->assertDatabaseCount('club_broadcast_follows', 1);
+    }
+
+    public function test_user_preferences_apply_to_settings_units_and_default_sport(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+
+        $user = User::factory()->create([
+            'email_verified_at' => now(),
+            'sensitivity_profile' => 'sensitive',
+            'unit_system' => 'imperial',
+            'default_activity' => 'cycling',
+            'default_duration' => 90,
+        ]);
+
+        // Settings page includes reactive Alpine binding for sensitivity card border highlight
+        $this->actingAs($user)->get('/settings')
+            ->assertOk()
+            ->assertSee('x-model="selectedProfile"', false)
+            ->assertSee('selectedProfile === \'sensitive\'', false);
+
+        // Window Finder uses imperial mph and °F, plus default_activity=cycling
+        $this->actingAs($user)->get('/finder')
+            ->assertOk()
+            ->assertSee('mph')
+            ->assertSee('°F')
+            ->assertDontSee('km/h')
+            ->assertDontSee('°C')
+            ->assertSee('<input type="hidden" name="activity" value="cycling" />', false);
+
+        // Saved Routes uses imperial mph and miles, and defaults Primary Sport to cycling
+        $this->actingAs($user)->get('/routes')
+            ->assertOk()
+            ->assertSee('mph')
+            ->assertSee(' mi')
+            ->assertDontSee('km/h')
+            ->assertSee('<option value="cycling" selected>Cycling</option>', false);
+
+        // Exposure History defaults activity, duration, and Zone 2 (cycling)
+        $this->actingAs($user)->get('/history')
+            ->assertOk()
+            ->assertSee('<option value="cycling" selected>Cycling</option>', false)
+            ->assertSee('value="90"', false)
+            ->assertSee('<option value="2" selected>', false);
+
+        // Club Broadcasts defaults Sport to cycling and Duration to 90m
+        $this->actingAs($user)->get('/broadcasts')
+            ->assertOk()
+            ->assertSee('<option value="cycling" selected>Bike</option>', false)
+            ->assertSee('<option value="90" selected>90m</option>', false);
+
+        // Dosimetry defaults to Zone 2 for cycling
+        $this->actingAs($user)->get('/dosimetry')
+            ->assertOk()
+            ->assertSee('zone: 2,', false);
+    }
+
+    public function test_exposure_engine_rolls_over_to_tomorrow_when_no_upcoming_slots_remain_today(): void
+    {
+        Carbon::setTestNow(Carbon::create(2026, 12, 8, 22, 51, 0, 'Asia/Jakarta'));
+
+        try {
+            $engine = app(ExposureEngine::class);
+            $eval = $engine->evaluate(-6.2185, 106.8025, 'running', 60, 35.0, 'GBK Outer Perimeter, Jakarta');
+
+            $todayOptimalSlots = collect($eval['timeline_days'][0]['slots'])->where('is_optimal', true);
+            $tomorrowOptimalSlots = collect($eval['timeline_days'][1]['slots'])->where('is_optimal', true);
+
+            $this->assertCount(0, $todayOptimalSlots);
+            $this->assertCount(1, $tomorrowOptimalSlots);
+            $this->assertSame(1, $eval['recommendation']['day_index']);
+            $this->assertStringStartsWith('2026-12-09', $eval['recommendation']['best_start_time']);
+            $this->assertStringStartsWith('DELTA: +', $eval['recommendation']['delta_label']);
+        } finally {
+            Carbon::setTestNow();
+        }
+    }
+
+    public function test_exposure_history_auto_pm25_matches_selected_date_and_hour(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+
+        $user = User::factory()->create(['email_verified_at' => now()]);
+        $route = SavedRoute::where('is_preset', true)->firstOrFail();
+
+        $tomorrow = Carbon::tomorrow('Asia/Jakarta')->toDateString();
+        $weather = app(WeatherService::class);
+        $forecast = $weather->getForecast((float) $route->latitude, (float) $route->longitude, $route->name);
+        $expectedHour = collect($forecast['days'][1]['hours'])->firstWhere('hour', 16);
+
+        $this->actingAs($user)->post('/history', [
+            'saved_route_id' => $route->id,
+            'activity_type' => 'cycling',
+            'exertion_zone' => 2,
+            'duration_minutes' => 60,
+            'trained_date' => $tomorrow,
+            'trained_time' => '16:00',
+        ])->assertRedirect('/history');
+
+        $log = WorkoutLog::where('user_id', $user->id)->latest('id')->firstOrFail();
+        $this->assertEqualsWithDelta((float) $expectedHour['pm2_5'], (float) $log->ambient_pm2_5, 0.01);
+    }
+
+    public function test_new_club_broadcast_starts_with_zero_followers_until_followed(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+
+        $user = User::factory()->create(['email_verified_at' => now()]);
+        $route = SavedRoute::where('is_preset', true)->firstOrFail();
+
+        $this->actingAs($user)->post('/broadcasts', [
+            'club_name' => 'Jakarta Tempo Crew',
+            'saved_route_id' => $route->id,
+            'activity_type' => 'running',
+            'duration_minutes' => 60,
+            'session_date' => now()->toDateString(),
+            'captain_note' => 'Meet at Gate 7.',
+        ])->assertRedirect('/broadcasts');
+
+        $broadcast = ClubBroadcast::where('club_name', 'Jakarta Tempo Crew')->firstOrFail();
+        $this->assertSame(0, $broadcast->followers_count);
+
+        $this->actingAs($user)->post("/broadcasts/{$broadcast->id}/follow")
+            ->assertRedirect('/broadcasts');
+        $this->assertSame(1, $broadcast->fresh()->followers_count);
     }
 }

@@ -8,12 +8,15 @@
     $isDelay = $evaluation['status'] === 'DELAY';
     $windVal = $unitSystem === 'imperial' ? $cur['wind_speed_mph'] : $cur['wind_speed_kmh'];
     $windUnit = $unitSystem === 'imperial' ? 'mph' : 'km/h';
+    $tempVal = $unitSystem === 'imperial' ? $cur['temp_f'] : $cur['temp_c'];
+    $tempUnit = $unitSystem === 'imperial' ? '°F' : '°C';
+    $recommendedDayIdx = $rec['day_index'] ?? 0;
 @endphp
 
 <div x-data="{
-        activeDay: 0,
-        selectedDayIdx: 0,
-        selectedSlot: @js(collect($evaluation['timeline_days'][0]['slots'] ?? [])->firstWhere('is_optimal', true) ?? ($evaluation['timeline_days'][0]['slots'][0] ?? null)),
+        activeDay: {{ $recommendedDayIdx }},
+        selectedDayIdx: {{ $recommendedDayIdx }},
+        selectedSlot: @js(collect($evaluation['timeline_days'][$recommendedDayIdx]['slots'] ?? [])->firstWhere('is_optimal', true) ?? ($evaluation['timeline_days'][$recommendedDayIdx]['slots'][0] ?? null)),
         copiedTelegram: false,
         locating: false,
         locationQuery: @js($loc['name']),
@@ -242,7 +245,7 @@
                     <x-icon name="wind" class="w-4 h-4" />
                 </div>
                 <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md text-xs font-semibold bg-forest-50 dark:bg-forest-950 text-forest-800 dark:text-forest-300 tabular-nums">
-                    {{ $cur['temp_c'] }}°C • UV {{ $cur['uv'] }}
+                    {{ $tempVal }}{{ $tempUnit }} • UV {{ $cur['uv'] }}
                 </span>
             </div>
             <p class="text-xs font-medium text-slate-500 dark:text-slate-400">Surface Wind Flow</p>
@@ -532,7 +535,7 @@
                                     {{ round($slot['pm2_5']) }} µg/m³
                                 </span>
                                 <p class="text-[11px] text-slate-400 dark:text-slate-500">
-                                    {{ $slot['wind_kph'] }} km/h {{ $slot['wind_dir'] }}
+                                    {{ $unitSystem === 'imperial' ? $slot['wind_mph'] : $slot['wind_kph'] }} {{ $windUnit }} {{ $slot['wind_dir'] }}
                                 </p>
                             </div>
                         </button>

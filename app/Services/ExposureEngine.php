@@ -17,7 +17,8 @@ class ExposureEngine
         string $activityType = 'running',
         int $durationMinutes = 60,
         float $pm25Threshold = 35.0,
-        ?string $locationLabel = null
+        ?string $locationLabel = null,
+        string $unitSystem = 'metric'
     ): array {
         $forecast = $this->weather->getForecast($latitude, $longitude, $locationLabel);
         $zone = $this->dosimetry->defaultZoneForActivity($activityType);
@@ -39,6 +40,7 @@ class ExposureEngine
         $currentLocalHour = $nowLocal->hour;
         $timelineDays = [];
         $todayOptimal = null;
+        $todayHasUpcoming = true;
 
         foreach ($forecast['days'] as $dayIdx => $day) {
             $trainingHours = array_values(array_filter(
@@ -47,13 +49,17 @@ class ExposureEngine
             ));
 
             $candidateHours = $trainingHours;
-            if ($dayIdx === 0 && $currentLocalHour < 18) {
+            $hasOptimalSlot = true;
+            if ($dayIdx === 0) {
                 $upcoming = array_values(array_filter(
                     $trainingHours,
                     fn (array $h) => $h['hour'] >= $currentLocalHour
                 ));
                 if (count($upcoming) >= $slotsNeeded) {
                     $candidateHours = $upcoming;
+                } else {
+                    $hasOptimalSlot = false;
+                    $todayHasUpcoming = false;
                 }
             }
 
@@ -75,12 +81,12 @@ class ExposureEngine
 
             $optimalHour = $candidateHours[$bestIndex] ?? $trainingHours[0] ?? $day['hours'][9];
             $startHour = (int) $optimalHour['hour'];
-            $startCarbon = Carbon::parse($day['date'].sprintf(' %02d:00:00', $startHour), 'Asia/Jakarta');
+            $startCarbon = Carbon::parse($day['date'].sprintf(' %02d:00:00', $startHour), $tzId);
             $endCarbon = $startCarbon->copy()->addMinutes($durationMinutes);
 
             $windowSlots = [];
             foreach ($trainingHours as $slot) {
-                $isOptimal = ($slot['hour'] === $startHour);
+                $isOptimal = $hasOptimalSlot && ($slot['hour'] === $startHour);
                 $slotStartCarbon = Carbon::parse($day['date'].sprintf(' %02d:00:00', (int) $slot['hour']), 'Asia/Jakarta');
                 $slotEndCarbon = $slotStartCarbon->copy()->addMinutes($durationMinutes);
                 $slotPm25 = (float) $slot['pm2_5'];
@@ -111,6 +117,7 @@ class ExposureEngine
                     'projected_dose_ug' => $slotDosimetry['inhaled_dose_ug'],
                     'improvement_pct' => $slotImprovementPct,
                     'wind_kph' => $slot['wind_kph'],
+                    'wind_mph' => $slot['wind_mph'] ?? round(((float) $slot['wind_kph']) * 0.621371, 1),
                     'wind_dir' => $slot['wind_dir'],
                     'uv' => $slot['uv'],
                     'regime_tag' => $slot['regime_tag'],
@@ -139,7 +146,10 @@ class ExposureEngine
             $timelineDays[] = $daySummary;
         }
 
-        $projectedPm25 = (float) ($todayOptimal['projected_pm2_5'] ?? 22.1);
+        $activeDayIdx = (! $todayHasUpcoming && isset($timelineDays[1])) ? 1 : 0;
+        $activeOptimal = $timelineDays[$activeDayIdx] ?? $todayOptimal;
+
+        $projectedPm25 = (float) ($activeOptimal['projected_pm2_5'] ?? 22.1);
 
         $improvementPct = $currentPm25 > 0
             ? round(max(0.0, (($currentPm25 - $projectedPm25) / $currentPm25) * 100), 2)
@@ -155,22 +165,28 @@ class ExposureEngine
 
         $status = ($currentPm25 <= $pm25Threshold && $improvementPct < 20.0) ? 'GO' : 'DELAY';
 
+        $windUnit = $unitSystem === 'imperial' ? 'mph' : 'km/h';
+        $optimalWind = $unitSystem === 'imperial'
+            ? round(((float) $activeOptimal['wind_kph']) * 0.621371, 1)
+            : (float) $activeOptimal['wind_kph'];
+
         $briefing = $this->buildMeteorologicalBriefing(
             $status,
             $currentPm25,
             $projectedPm25,
             $improvementPct,
             (string) $current['wind_dir'],
-            (float) $todayOptimal['wind_kph'],
-            (string) $todayOptimal['window_display'],
+            $optimalWind,
+            $windUnit,
+            (string) $activeOptimal['window_display'],
             $locationName
         );
 
         $icsPayload = $this->generateIcsPayload(
             $locationName,
             $activityType,
-            $todayOptimal['best_start_iso'],
-            $todayOptimal['best_end_iso'],
+            $activeOptimal['best_start_iso'],
+            $activeOptimal['best_end_iso'],
             $projectedPm25,
             $improvementPct,
             $briefing
@@ -179,24 +195,25 @@ class ExposureEngine
         $calendarLinks = $this->generateCalendarDeepLinks(
             $locationName,
             $activityType,
-            $todayOptimal['best_start_iso'],
-            $todayOptimal['best_end_iso'],
+            $activeOptimal['best_start_iso'],
+            $activeOptimal['best_end_iso'],
             $projectedPm25,
             $improvementPct,
             $briefing
         );
 
         $telegramCardText = sprintf(
-            "[ALVEO CLEARANCE: %s]\nCorridor: %s\nActivity: %s (%dm)\nOptimal Window: %s\nProjected PM2.5: %.1f ug/m3 (-%.0f%% inhaled load)\nSurface Wind: %.1f km/h %s\nAnalysis: %s",
+            "[ALVEO CLEARANCE: %s]\nCorridor: %s\nActivity: %s (%dm)\nOptimal Window: %s\nProjected PM2.5: %.1f ug/m3 (-%.0f%% inhaled load)\nSurface Wind: %.1f %s %s\nAnalysis: %s",
             $status === 'GO' ? 'GO - CLEAR' : 'RESCHEDULE SESSION',
             $locationName,
             ucfirst($activityType),
             $durationMinutes,
-            $todayOptimal['window_display'],
+            $activeOptimal['window_display'],
             $projectedPm25,
             $improvementPct,
-            $todayOptimal['wind_kph'],
-            $todayOptimal['wind_dir'],
+            $optimalWind,
+            $windUnit,
+            $activeOptimal['wind_dir'],
             $briefing
         );
 
@@ -205,15 +222,15 @@ class ExposureEngine
             'text' => $telegramCardText,
         ]);
 
-        $mailtoSubject = rawurlencode(sprintf('Alveo Clean-Air %s Window: %s (%s)', ucfirst($activityType), $locationName, $todayOptimal['window_display']));
+        $mailtoSubject = rawurlencode(sprintf('Alveo Clean-Air %s Window: %s (%s)', ucfirst($activityType), $locationName, $activeOptimal['window_display']));
         $mailtoBody = rawurlencode($telegramCardText."\n\nEvaluated via Alveo: ".config('app.url'));
         $mailtoShareUrl = "mailto:?subject={$mailtoSubject}&body={$mailtoBody}";
 
-        $todayStartCarbon = Carbon::parse($todayOptimal['best_start_iso']);
-        $deltaMinutes = max(0, (int) $nowLocal->diffInMinutes($todayStartCarbon, false));
+        $activeStartCarbon = Carbon::parse($activeOptimal['best_start_iso']);
+        $deltaMinutes = max(0, (int) $nowLocal->diffInMinutes($activeStartCarbon, false));
         $deltaHours = intdiv($deltaMinutes, 60);
         $deltaRemMins = $deltaMinutes % 60;
-        $deltaLabel = ($status === 'GO' || $deltaMinutes === 0)
+        $deltaLabel = (($status === 'GO' && $activeDayIdx === 0) || $deltaMinutes === 0)
             ? 'READY NOW'
             : sprintf('DELTA: +%dH %02dM', $deltaHours, $deltaRemMins);
 
@@ -248,10 +265,12 @@ class ExposureEngine
                 'exertion_multiplier' => $currentDosimetry['exertion_multiplier'],
             ],
             'recommendation' => [
-                'best_start_time' => $todayOptimal['best_start_iso'],
-                'best_end_time' => $todayOptimal['best_end_iso'],
-                'window_display' => $todayOptimal['window_display'],
-                'short_window' => $todayOptimal['short_window'],
+                'day_index' => $activeDayIdx,
+                'day_label' => $activeOptimal['day_label'],
+                'best_start_time' => $activeOptimal['best_start_iso'],
+                'best_end_time' => $activeOptimal['best_end_iso'],
+                'window_display' => $activeOptimal['window_display'],
+                'short_window' => $activeOptimal['short_window'],
                 'delta_label' => $deltaLabel,
                 'projected_pm2_5' => $projectedPm25,
                 'projected_dose_ug' => $optimalDosimetry['inhaled_dose_ug'],
@@ -296,25 +315,28 @@ class ExposureEngine
         float $projectedPm25,
         float $improvementPct,
         string $windDir,
-        float $optimalWindKph,
+        float $optimalWindSpeed,
+        string $windUnit,
         string $windowDisplay,
         string $locationName
     ): string {
         if ($status === 'GO') {
             return sprintf(
-                'Active %s surface ventilation (%.1f km/h) is maintaining clean dispersion across %s at %.1f ug/m3. Conditions are clear for immediate aerobic training.',
+                'Active %s surface ventilation (%.1f %s) is maintaining clean dispersion across %s at %.1f ug/m3. Conditions are clear for immediate aerobic training.',
                 $windDir,
-                $optimalWindKph,
+                $optimalWindSpeed,
+                $windUnit,
                 $locationName,
                 $currentPm25
             );
         }
 
         return sprintf(
-            'Surface temperature inversion is trapping vehicle exhaust along primary arteries (%.1f ug/m3). Rising %s sea breeze (%.1f km/h) clears the corridor by %s, cutting inhaled PM2.5 dose by %.0f%%.',
+            'Surface temperature inversion is trapping vehicle exhaust along primary arteries (%.1f ug/m3). Rising %s sea breeze (%.1f %s) clears the corridor by %s, cutting inhaled PM2.5 dose by %.0f%%.',
             $currentPm25,
             $windDir,
-            $optimalWindKph,
+            $optimalWindSpeed,
+            $windUnit,
             $windowDisplay,
             $improvementPct
         );
