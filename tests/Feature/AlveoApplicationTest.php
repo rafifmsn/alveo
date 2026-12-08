@@ -2,8 +2,13 @@
 
 namespace Tests\Feature;
 
+use App\Models\ClubBroadcast;
 use App\Models\SavedRoute;
 use App\Models\User;
+use App\Models\WorkoutLog;
+use App\Services\ExposureEngine;
+use App\Services\WeatherService;
+use Carbon\Carbon;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -427,10 +432,10 @@ class AlveoApplicationTest extends TestCase
 
     public function test_exposure_engine_rolls_over_to_tomorrow_when_no_upcoming_slots_remain_today(): void
     {
-        \Carbon\Carbon::setTestNow(\Carbon\Carbon::create(2026, 12, 8, 22, 51, 0, 'Asia/Jakarta'));
+        Carbon::setTestNow(Carbon::create(2026, 12, 8, 22, 51, 0, 'Asia/Jakarta'));
 
         try {
-            $engine = app(\App\Services\ExposureEngine::class);
+            $engine = app(ExposureEngine::class);
             $eval = $engine->evaluate(-6.2185, 106.8025, 'running', 60, 35.0, 'GBK Outer Perimeter, Jakarta');
 
             $todayOptimalSlots = collect($eval['timeline_days'][0]['slots'])->where('is_optimal', true);
@@ -442,7 +447,7 @@ class AlveoApplicationTest extends TestCase
             $this->assertStringStartsWith('2026-12-09', $eval['recommendation']['best_start_time']);
             $this->assertStringStartsWith('DELTA: +', $eval['recommendation']['delta_label']);
         } finally {
-            \Carbon\Carbon::setTestNow();
+            Carbon::setTestNow();
         }
     }
 
@@ -453,8 +458,8 @@ class AlveoApplicationTest extends TestCase
         $user = User::factory()->create(['email_verified_at' => now()]);
         $route = SavedRoute::where('is_preset', true)->firstOrFail();
 
-        $tomorrow = \Carbon\Carbon::tomorrow('Asia/Jakarta')->toDateString();
-        $weather = app(\App\Services\WeatherService::class);
+        $tomorrow = Carbon::tomorrow('Asia/Jakarta')->toDateString();
+        $weather = app(WeatherService::class);
         $forecast = $weather->getForecast((float) $route->latitude, (float) $route->longitude, $route->name);
         $expectedHour = collect($forecast['days'][1]['hours'])->firstWhere('hour', 16);
 
@@ -467,7 +472,7 @@ class AlveoApplicationTest extends TestCase
             'trained_time' => '16:00',
         ])->assertRedirect('/history');
 
-        $log = \App\Models\WorkoutLog::where('user_id', $user->id)->latest('id')->firstOrFail();
+        $log = WorkoutLog::where('user_id', $user->id)->latest('id')->firstOrFail();
         $this->assertEqualsWithDelta((float) $expectedHour['pm2_5'], (float) $log->ambient_pm2_5, 0.01);
     }
 
@@ -487,7 +492,7 @@ class AlveoApplicationTest extends TestCase
             'captain_note' => 'Meet at Gate 7.',
         ])->assertRedirect('/broadcasts');
 
-        $broadcast = \App\Models\ClubBroadcast::where('club_name', 'Jakarta Tempo Crew')->firstOrFail();
+        $broadcast = ClubBroadcast::where('club_name', 'Jakarta Tempo Crew')->firstOrFail();
         $this->assertSame(0, $broadcast->followers_count);
 
         $this->actingAs($user)->post("/broadcasts/{$broadcast->id}/follow")
