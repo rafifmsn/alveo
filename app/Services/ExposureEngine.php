@@ -411,7 +411,8 @@ class ExposureEngine
         $startUtc = Carbon::parse($startIso)->utc()->format('Ymd\THis\Z');
         $endUtc = Carbon::parse($endIso)->utc()->format('Ymd\THis\Z');
         $nowUtc = now()->utc()->format('Ymd\THis\Z');
-        $uid = md5($locationName.$startIso.$activityType).'@alveo.id';
+        $host = parse_url((string) config('app.url'), PHP_URL_HOST) ?: 'alveo.my.id';
+        $uid = md5($locationName.$startIso.$activityType).'@'.$host;
         $summary = sprintf('Alveo Clean-Air %s (%s)', ucfirst($activityType), $locationName);
         $desc = sprintf(
             'Projected PM2.5: %.1f ug/m3 (-%.0f%% exposure). %s',

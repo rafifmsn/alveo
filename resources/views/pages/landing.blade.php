@@ -5,6 +5,13 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>Alveo - Aerobic Clean-Air Window & Pulmonary Exposure Engine</title>
+    <meta name="description" content="Find optimal clean-air training windows and estimate inhaled PM2.5 pulmonary exposure for outdoor running and cycling.">
+    <link rel="canonical" href="{{ url()->current() }}">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="{{ config('app.name', 'Alveo') }}">
+    <meta property="og:title" content="Alveo - Aerobic Clean-Air Window & Pulmonary Exposure Engine">
+    <meta property="og:description" content="Find optimal clean-air training windows and estimate inhaled PM2.5 pulmonary exposure for outdoor running and cycling.">
+    <meta property="og:url" content="{{ url()->current() }}">
     <link rel="icon" type="image/svg+xml" href="{{ asset('favicon.svg') }}">
 
     <link rel="preconnect" href="https://fonts.googleapis.com">

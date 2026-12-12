@@ -8,5 +8,7 @@ public/build
 public/hot
 storage/logs/*
 bootstrap/cache/*
+database/*.sqlite*
+docker-compose.yml
 public/images/screens
 docs
